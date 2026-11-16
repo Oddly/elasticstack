@@ -83,6 +83,7 @@ class ActionModule(ActionBase):
                 validate_certs=args.get('validate_certs'),
                 ca_path=args.get('ca_path'),
                 body=args.get('body'),
+                timeout=args.get('timeout'),
             )
             observer = event['delegate_to'] or host
             if 'elasticsearch-upgrade-restore |' in event['task']:
@@ -176,7 +177,17 @@ class ActionModule(ActionBase):
         if path == '/_ml/set_upgrade_mode':
             if not restore and state.get('ml_failure'):
                 return {'status': 503, 'failed': True, 'msg': 'simulated ML failure'}
-            state['ml_mode'] = 'enabled=true' in event['url']
+            if restore:
+                attempts = state.setdefault('ml_restore_attempts', {})
+                attempts[event['host']] = attempts.get(event['host'], 0) + 1
+                statuses = state.get('ml_restore_statuses', [200])
+                status = statuses[min(attempts[event['host']] - 1, len(statuses) - 1)]
+                if status != 200:
+                    if state.get('ml_restore_applied_on_timeout'):
+                        state['ml_mode'] = False
+                    return {'status': status, 'failed': True, 'msg': 'simulated ML restore timeout or server failure'}
+            if not restore or not state.get('ml_restore_does_not_apply'):
+                state['ml_mode'] = 'enabled=true' in event['url']
             return {'status': 200, 'json': {'acknowledged': True}, 'changed': True}
         if path == '/_flush':
             status = state.get('flush_status', 200)

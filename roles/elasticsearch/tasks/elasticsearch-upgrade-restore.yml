@@ -91,25 +91,61 @@
     - (_elasticsearch_upgrade_cleanup_identity.status | default(0)) == 200
     - (_elasticsearch_upgrade_cleanup_identity.json | default({})).cluster_name | default('') == elasticsearch_clustername
 
-- name: elasticsearch-upgrade-restore | Restore ML upgrade mode
-  ansible.builtin.uri:
-    url: "{{ _elasticsearch_upgrade_cleanup_url }}/_ml/set_upgrade_mode?enabled=false"
-    method: POST
-    user: elastic
-    password: "{{ elasticstack_password.stdout }}"
-    force_basic_auth: true
-    validate_certs: "{{ elasticsearch_validate_api_certs }}"
-    timeout: 20
-  register: _elasticsearch_upgrade_ml_restore
-  failed_when: false
-  ignore_unreachable: true
-  any_errors_fatal: false
-  no_log: "{{ elasticstack_no_log }}"
-  delegate_to: "{{ _elasticsearch_upgrade_cleanup_host }}"
+- name: elasticsearch-upgrade-restore | Restore and verify ML upgrade mode
   when:
     - _elasticsearch_upgrade_ml_attempted | bool
     - (_elasticsearch_upgrade_cleanup_identity.status | default(0)) == 200
     - (_elasticsearch_upgrade_cleanup_identity.json | default({})).cluster_name | default('') == elasticsearch_clustername
+  block:
+    - name: elasticsearch-upgrade-restore | Restore ML upgrade mode
+      ansible.builtin.uri:
+        url: "{{ _elasticsearch_upgrade_cleanup_url }}/_ml/set_upgrade_mode?enabled=false&timeout=60s"
+        method: POST
+        user: elastic
+        password: "{{ elasticstack_password.stdout }}"
+        force_basic_auth: true
+        validate_certs: "{{ elasticsearch_validate_api_certs }}"
+        timeout: 65
+      register: _elasticsearch_upgrade_ml_restore
+      until: >-
+        (_elasticsearch_upgrade_ml_restore.status | default(0)) == 200
+        and ((_elasticsearch_upgrade_ml_restore.json | default({})).acknowledged | default(false) | bool)
+      retries: 2
+      delay: 5
+      failed_when: false
+      ignore_unreachable: true
+      any_errors_fatal: false
+      no_log: "{{ elasticstack_no_log }}"
+      delegate_to: "{{ _elasticsearch_upgrade_cleanup_host }}"
+
+    - name: elasticsearch-upgrade-restore | Verify ML upgrade mode restoration
+      ansible.builtin.uri:
+        url: "{{ _elasticsearch_upgrade_cleanup_url }}/_ml/info?filter_path=upgrade_mode"
+        method: GET
+        user: elastic
+        password: "{{ elasticstack_password.stdout }}"
+        force_basic_auth: true
+        validate_certs: "{{ elasticsearch_validate_api_certs }}"
+        timeout: 20
+      register: _elasticsearch_upgrade_ml_verified
+      until: >-
+        (_elasticsearch_upgrade_ml_verified.status | default(0)) == 200
+        and ((_elasticsearch_upgrade_ml_verified.json | default({})).upgrade_mode | default(none)) is sameas false
+      retries: 2
+      delay: 5
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+      any_errors_fatal: false
+      no_log: "{{ elasticstack_no_log }}"
+      delegate_to: "{{ _elasticsearch_upgrade_cleanup_host }}"
+
+  rescue:
+    - name: elasticsearch-upgrade-restore | Report unsuccessful ML restoration
+      ansible.builtin.debug:
+        msg:
+          ml_restore_http_status: "{{ _elasticsearch_upgrade_ml_restore.status | default(0) }}"
+          ml_readback_http_status: "{{ (_elasticsearch_upgrade_ml_verified | default({})).status | default(0) }}"
 
 - name: elasticsearch-upgrade-restore | Require successful restoration
   ansible.builtin.assert:
@@ -121,7 +157,9 @@
       - >-
         not (_elasticsearch_upgrade_ml_attempted | bool)
         or ((_elasticsearch_upgrade_ml_restore.status | default(0)) == 200
-            and ((_elasticsearch_upgrade_ml_restore.json | default({})).acknowledged | default(false) | bool))
+            and ((_elasticsearch_upgrade_ml_restore.json | default({})).acknowledged | default(false) | bool)
+            and (_elasticsearch_upgrade_ml_verified.status | default(0)) == 200
+            and ((_elasticsearch_upgrade_ml_verified.json | default({})).upgrade_mode | default(none)) is sameas false)
     fail_msg: >-
       Temporary cluster settings could not be restored. Original failed task:
       {{ _elasticsearch_upgrade_failed_task | default('none', true) }}.

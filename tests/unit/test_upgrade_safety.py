@@ -370,6 +370,47 @@ class TestUpgradeSafety(unittest.TestCase):
         self.assertEqual(state['persistent'], {})
         self.assertFalse(state['ml_mode'])
 
+    def test_ml_restore_retries_a_timeout_before_continuing(self):
+        completed, state = self.run_case({'ml_restore_statuses': [-1, 200]})
+        self.assert_ok(completed)
+        self.assertEqual(state['package_writes'], state['nodes'])
+        self.assertEqual(state['ml_restore_attempts'], dict.fromkeys(state['nodes'], 2))
+        self.assertFalse(state['ml_mode'])
+        restores = [e for e in state['api_writes'] if e['path'] == '/_ml/set_upgrade_mode' and 'Restore ' in e['task']]
+        self.assertTrue(all(e['timeout'] > 60 for e in restores))
+        self.assertTrue(all('timeout=60s' in e['url'] for e in restores))
+
+    def test_ml_restore_retries_a_server_failure(self):
+        completed, state = self.run_case({'ml_restore_statuses': [500, 200]}, count=1)
+        self.assert_ok(completed)
+        self.assertEqual(state['ml_restore_attempts'], {'node-alpha': 2})
+        self.assertFalse(state['ml_mode'])
+
+    def test_ml_restore_can_confirm_a_change_applied_before_client_timeout(self):
+        completed, state = self.run_case({
+            'ml_restore_statuses': [-1, 200], 'ml_restore_applied_on_timeout': True,
+        }, count=1)
+        self.assert_ok(completed)
+        self.assertEqual(state['ml_restore_attempts'], {'node-alpha': 2})
+        self.assertFalse(state['ml_mode'])
+
+    def test_persistent_ml_restore_failure_stops_the_next_node(self):
+        completed, state = self.run_case({'ml_restore_statuses': [503]})
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIn('Temporary cluster settings could not be restored', completed.stdout)
+        self.assertEqual(state['ml_restore_attempts'], {'node-alpha': 3})
+        self.assertEqual(state['package_writes'], ['node-alpha'])
+        self.assertTrue(state['ml_mode'])
+        self.assertFalse(any(e['host'] == 'node-beta' for e in state['events']))
+
+    def test_ml_restore_requires_observed_disabled_mode_not_only_acknowledgement(self):
+        completed, state = self.run_case({'ml_restore_does_not_apply': True})
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIn('Temporary cluster settings could not be restored', completed.stdout)
+        self.assertEqual(state['package_writes'], ['node-alpha'])
+        self.assertTrue(state['ml_mode'])
+        self.assertFalse(any(e['host'] == 'node-beta' for e in state['events']))
+
     def test_allocation_cleanup_failure_does_not_skip_ml_cleanup(self):
         completed, state = self.run_case({'allocation_restore_failure': True})
         self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
@@ -469,7 +510,7 @@ class TestUpgradeSafety(unittest.TestCase):
         self.assertEqual(state['persistent'], {})
         self.assertFalse(state['ml_mode'])
         cleanup = [e for e in state['events'] if 'elasticsearch-upgrade-restore |' in e['task']]
-        self.assertEqual(len(cleanup), 3)
+        self.assertEqual(len(cleanup), 4)
         self.assertTrue(all(e['delegate_to'] == 'node-alpha' for e in cleanup))
 
     def test_unreachable_local_cleanup_can_fall_back_to_a_peer(self):
