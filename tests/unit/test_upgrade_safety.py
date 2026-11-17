@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
@@ -220,6 +220,19 @@ class TestUpgradeSafety(unittest.TestCase):
         self.assertEqual(state['persistent'], persistent)
         self.assertTrue(state['ml_mode'])
         self.assertFalse(any(e['path'] == '/_ml/set_upgrade_mode' for e in state['api_writes']))
+
+    def test_ml_enable_uses_explicit_server_timeout_and_longer_client_budget(self):
+        completed, state = self.run_case(count=1)
+        self.assert_ok(completed)
+        enables = [e for e in state['api_writes']
+                   if e['path'] == '/_ml/set_upgrade_mode' and 'enabled=true' in e['url']]
+        self.assertEqual(len(enables), 1)
+        enable = enables[0]
+        self.assertEqual(parse_qs(urlsplit(enable['url']).query).get('timeout'), ['60s'])
+        self.assertEqual(enable['timeout'], 65)
+        self.assertEqual(state['package_writes'], ['node-alpha'])
+        self.assertEqual(state['persistent'], {})
+        self.assertFalse(state['ml_mode'])
 
     def test_ml_failure_prevents_package_changes(self):
         completed, state = self.run_case({'ml_failure': True})

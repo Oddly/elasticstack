@@ -104,13 +104,13 @@
 
     - name: elasticsearch-rolling-upgrade | Enable ML upgrade mode
       ansible.builtin.uri:
-        url: "{{ _elasticsearch_upgrade_api_url }}/_ml/set_upgrade_mode?enabled=true"
+        url: "{{ _elasticsearch_upgrade_api_url }}/_ml/set_upgrade_mode?enabled=true&timeout=60s"
         method: POST
         user: elastic
         password: "{{ elasticstack_password.stdout }}"
         force_basic_auth: true
         validate_certs: "{{ elasticsearch_validate_api_certs }}"
-        timeout: 20
+        timeout: 65
       register: _elasticsearch_upgrade_ml
       failed_when: >-
         (_elasticsearch_upgrade_ml.status | default(0)) != 200
