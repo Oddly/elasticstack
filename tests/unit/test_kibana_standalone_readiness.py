@@ -68,6 +68,70 @@ class TestKibanaStandaloneReadiness(unittest.TestCase):
                     EXPECTED_FULL_STACK_STATUSES,
                 )
 
+    def test_tls_readiness_defaults_to_inventory_certificate_name(self):
+        environment = Environment()
+        environment.filters["bool"] = _ansible_bool
+        context = {
+            "inventory_hostname": "kibana-001.example.test",
+            "ansible_facts": {"hostname": "kibana-001"},
+            "kibana_tls": True,
+            "elasticstack_kibana_port": 5601,
+        }
+        for path in CALLERS:
+            with self.subTest(path=path):
+                variables = _wait_vars(path)[0]
+                self.assertEqual(
+                    environment.from_string(variables["_wait_url"]).render(context),
+                    "https://kibana-001.example.test:5601/api/status",
+                )
+                self.assertEqual(
+                    environment.from_string(variables["_wait_resolve"]).render(context),
+                    "kibana-001.example.test:5601:127.0.0.1",
+                )
+
+    def test_tls_readiness_preserves_explicit_host_override(self):
+        environment = Environment()
+        environment.filters["bool"] = _ansible_bool
+        context = {
+            "inventory_hostname": "kibana-001.example.test",
+            "ansible_facts": {"hostname": "kibana-001"},
+            "elasticstack_kibana_host": "kibana.example.test",
+            "kibana_tls": True,
+            "elasticstack_kibana_port": 5601,
+        }
+        for path in CALLERS:
+            with self.subTest(path=path):
+                variables = _wait_vars(path)[0]
+                self.assertEqual(
+                    environment.from_string(variables["_wait_url"]).render(context),
+                    "https://kibana.example.test:5601/api/status",
+                )
+                self.assertEqual(
+                    environment.from_string(variables["_wait_resolve"]).render(context),
+                    "kibana.example.test:5601:127.0.0.1",
+                )
+
+    def test_non_tls_readiness_remains_local(self):
+        environment = Environment()
+        environment.filters["bool"] = _ansible_bool
+        context = {
+            "inventory_hostname": "kibana-001.example.test",
+            "ansible_facts": {"hostname": "kibana-001"},
+            "kibana_tls": False,
+            "elasticstack_kibana_port": 5601,
+        }
+        for path in CALLERS:
+            with self.subTest(path=path):
+                variables = _wait_vars(path)[0]
+                self.assertEqual(
+                    environment.from_string(variables["_wait_url"]).render(context),
+                    "http://localhost:5601/api/status",
+                )
+                self.assertEqual(
+                    environment.from_string(variables["_wait_resolve"]).render(context),
+                    "",
+                )
+
     def test_standalone_molecule_contract_accepts_kibana_9_preboot(self):
         converge = yaml.safe_load(
             (ROOT / "molecule" / "kibana_default" / "converge.yml").read_text()

@@ -88,6 +88,11 @@
     - name: CI — clean cache after ES
       ansible.builtin.include_tasks: ../shared/cleanup_cache.yml
 
+    - name: Use a short hostname outside the certificate SAN for Kibana readiness
+      ansible.builtin.set_fact:
+        ansible_facts: "{{ ansible_facts | combine({'hostname': 'kibana-readiness-short'}) }}"
+      when: "'kibana' in group_names"
+
     - name: Deploy Kibana
       ansible.builtin.include_role:
         name: oddly.elasticstack.kibana
