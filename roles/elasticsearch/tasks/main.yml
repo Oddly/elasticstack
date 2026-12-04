@@ -298,7 +298,13 @@
         group: "{{ elasticsearch_group }}"
         mode: "0660"
         force: true
-      when: elasticsearch_jvm_custom_parameters is defined and (elasticsearch_jvm_custom_parameters | string | length > 0)
+      when: elasticsearch_jvm_custom_parameters | default('') | length > 0
+
+    - name: Remove empty jvm custom options (pre-upgrade)
+      ansible.builtin.file:
+        path: "{{ elasticsearch_conf_dir }}/jvm.options.d/90-custom.options"
+        state: absent
+      when: elasticsearch_jvm_custom_parameters | default('') | length == 0
 
 # Membership guard replaces the old loop-over-the-group construct, which only
 # ever matched the host itself and skipped every other iteration.
@@ -437,7 +443,14 @@
     mode: "0660"
     force: true
   notify: Restart Elasticsearch
-  when: elasticsearch_jvm_custom_parameters is defined and (elasticsearch_jvm_custom_parameters | string | length > 0)
+  when: elasticsearch_jvm_custom_parameters | default('') | length > 0
+
+- name: Remove empty jvm custom options
+  ansible.builtin.file:
+    path: "{{ elasticsearch_conf_dir }}/jvm.options.d/90-custom.options"
+    state: absent
+  notify: Restart Elasticsearch
+  when: elasticsearch_jvm_custom_parameters | default('') | length == 0
 
 - name: Rolling upgrade completed
   ansible.builtin.debug:

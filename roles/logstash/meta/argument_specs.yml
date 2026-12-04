@@ -10,6 +10,11 @@ argument_specs:
           when empty, the package default (usually 1g) is left in place.
         type: str
         default: ''
+      logstash_jvm_custom_parameters:
+        description: Additional JVM options appended to jvm.options; changes restart Logstash.
+        type: list
+        elements: str
+        default: []
       logstash_security:
         description: Override the inherited stack security setting for Logstash. Undefined follows elasticstack_security
         type: bool

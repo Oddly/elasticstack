@@ -264,6 +264,11 @@
         src: /etc/logstash/jvm.options
       register: logstash_jvm
 
+    - name: Verify Logstash custom JVM options
+      ansible.builtin.assert:
+        that:
+          - "(logstash_jvm.content | b64decode).splitlines().count('-XX:-UseBASE64Intrinsics') == 1"
+
     - name: Verify Logstash heap is set to 512m
       ansible.builtin.assert:
         that:

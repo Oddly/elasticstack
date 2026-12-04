@@ -14,6 +14,7 @@
 #   the package default (usually 1g) is left in place.
 # @end
 logstash_heap: ""
+logstash_jvm_custom_parameters: []
 
 # === Service Management ===
 

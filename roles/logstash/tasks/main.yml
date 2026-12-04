@@ -180,6 +180,18 @@
     - configuration
     - logstash_configuration
 
+- name: Set Logstash custom JVM options
+  ansible.builtin.blockinfile:
+    path: /etc/logstash/jvm.options
+    marker: "# {mark} ANSIBLE MANAGED LOGSTASH CUSTOM JVM OPTIONS"
+    block: "{{ logstash_jvm_custom_parameters | join('\n') }}"
+    backup: "{{ logstash_config_backup }}"
+  notify:
+    - Restart Logstash
+  tags:
+    - configuration
+    - logstash_configuration
+
 - name: Configure Logstash logging
   ansible.builtin.template:
     src: log4j2.properties.j2
