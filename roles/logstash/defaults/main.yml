@@ -14,6 +14,7 @@
 #   the package default (usually 1g) is left in place.
 # @end
 logstash_heap: ""
+# @var logstash_jvm_custom_parameters:description: Additional JVM options managed in jvm.options; removed options are cleaned up and changes restart Logstash.
 logstash_jvm_custom_parameters: []
 
 # === Service Management ===

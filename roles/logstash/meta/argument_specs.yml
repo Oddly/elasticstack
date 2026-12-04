@@ -11,7 +11,7 @@ argument_specs:
         type: str
         default: ''
       logstash_jvm_custom_parameters:
-        description: Additional JVM options appended to jvm.options; changes restart Logstash.
+        description: Additional JVM options managed in jvm.options; removed options are cleaned up and changes restart Logstash.
         type: list
         elements: str
         default: []
